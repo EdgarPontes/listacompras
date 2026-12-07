@@ -2,60 +2,39 @@ import { Router } from 'express';
 import { NfceParserService } from '../services/nfceParserService';
 import { BadRequestError } from '../errors';
 import { optionalString } from '../utils/validation';
+import { authMiddleware, AuthRequest } from '../middleware/authMiddleware';
+import { rateLimit } from '../middleware/rateLimit';
 
 const router = Router();
 const parser = new NfceParserService();
 
-const MAX_HTML_BYTES = 5_000_000;
+const MAX_HTML_BYTES = 1_000_000;
+const nfceLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  message: 'Muitas importações de cupom. Aguarde alguns minutos.',
+  keyGenerator: req => `nfce:${(req as AuthRequest).userId ?? req.ip ?? 'unknown'}`,
+});
 
-function assertAllowedCouponUrl(raw: string): string {
-  let parsed: URL;
-
-  try {
-    parsed = new URL(raw);
-  } catch {
-    throw new BadRequestError('URL do cupom inválida.');
-  }
-
-  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-    throw new BadRequestError('A URL do cupom deve usar http ou https.');
-  }
-
-  const host = parsed.hostname.toLowerCase();
-  const isPrivateHost =
-    host === 'localhost' ||
-    host === '::1' ||
-    host === '0.0.0.0' ||
-    /^127\./.test(host) ||
-    /^10\./.test(host) ||
-    /^192\.168\./.test(host) ||
-    /^169\.254\./.test(host) ||
-    /^172\.(1[6-9]|2\d|3[01])\./.test(host);
-
-  if (isPrivateHost) {
-    throw new BadRequestError('Host não permitido.');
-  }
-
-  return parsed.toString();
-}
+router.use(authMiddleware, nfceLimiter);
 
 // POST /api/nfce/parse-nfce
 // Body: { html?: string, url?: string }
 router.post('/parse-nfce', async (req, res) => {
-  const html = optionalString(req.body?.html, 'html');
-  const url = optionalString(req.body?.url, 'url');
+  const html = optionalString(req.body?.html, 'html', { max: 5_000_000 });
+  const url = optionalString(req.body?.url, 'url', { max: 2_048 });
 
   if (!html && !url) {
     throw new BadRequestError('Envie "html" ou "url" no corpo da requisição.');
   }
 
   if (html && Buffer.byteLength(html, 'utf8') > MAX_HTML_BYTES) {
-    throw new BadRequestError('HTML muito grande (limite de 5 MB).');
+    throw new BadRequestError('HTML muito grande (limite de 1 MB).');
   }
 
   const result = html
     ? await parser.parseFromHtml(html)
-    : await parser.parseFromUrl(assertAllowedCouponUrl(url!));
+    : await parser.parseFromUrl(url!);
 
   // Validação básica de aceite dos campos numéricos.
   const numericOk =
@@ -70,7 +49,6 @@ router.post('/parse-nfce', async (req, res) => {
   if (!numericOk) {
     return res.status(422).json({
       error: 'Falha na conversão numérica de um ou mais produtos.',
-      result,
     });
   }
 

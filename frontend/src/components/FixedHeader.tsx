@@ -11,21 +11,20 @@ export function FixedHeader() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
 
   useEffect(() => {
-    checkAuthStatus();
-  }, [pathname]);
+    let cancelled = false;
 
-  const checkAuthStatus = async () => {
-    try {
-      const response = await fetch('/api/auth/session');
-      if (response.ok) {
-        setIsAuthenticated(true);
-      } else {
-        setIsAuthenticated(false);
-      }
-    } catch {
-      setIsAuthenticated(false);
-    }
-  };
+    fetch('/api/auth/session')
+      .then(response => {
+        if (!cancelled) setIsAuthenticated(response.ok);
+      })
+      .catch(() => {
+        if (!cancelled) setIsAuthenticated(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [pathname]);
 
   const handleLogout = async () => {
     try {

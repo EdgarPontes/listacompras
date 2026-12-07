@@ -45,8 +45,8 @@ lista-compras/
 
 ## Pré-requisitos
 
-- Node.js 18+ (recomendado 20+)
-- npm 9+
+- Node.js 22.12+ (recomendado: 24 LTS)
+- npm 10+
 - PostgreSQL
 
 ## Configuração
@@ -81,7 +81,7 @@ CORS_ORIGINS=http://localhost:3000
 - `frontend/.env.local`:
 
 ```env
-NEXT_PUBLIC_BACKEND_URL=http://localhost:3001
+BACKEND_URL=http://localhost:3001
 ```
 
 ### 3. Prepare o banco de dados
@@ -111,8 +111,8 @@ Resumo:
 | `DATABASE_URL` | backend | String de conexão do PostgreSQL |
 | `JWT_SECRET` | backend | Chave usada para assinar os JWT |
 | `PORT` | backend | Porta do servidor (padrão 3001) |
-| `CORS_ORIGINS` | backend | Origens permitidas, separadas por vírgula |
-| `NEXT_PUBLIC_BACKEND_URL` | frontend | URL base do backend |
+| `CORS_ORIGINS` | backend | Origens permitidas, separadas por vírgula (sem `*`) |
+| `BACKEND_URL` | frontend | URL base do backend, usada apenas no servidor |
 
 ## Scripts
 
@@ -123,8 +123,22 @@ npm run dev        # backend + frontend em paralelo
 npm run dev:backend
 npm run dev:frontend
 npm run build      # build de todos os workspaces
+npm start          # produção local; aplica migrations e inicia os serviços
 npm run setup      # configuração interativa de ambiente
+npm run security:audit
 ```
+
+### Deploy em containers
+
+- Os containers usam Node.js 24 LTS, executam como usuário `node`, com filesystem
+  somente leitura, `cap_drop: ALL` e `no-new-privileges`.
+- O backend não deve ser publicado diretamente na internet; o acesso deve passar
+  pelo frontend/Traefik.
+- O PostgreSQL deve estar acessível pela rede privada. O `host-gateway` do Docker
+  foi removido para reduzir o alcance de SSRF.
+- O rate limit usa memória local. Ao executar múltiplas réplicas, substitua o
+  store por Redis ou outro armazenamento compartilhado.
+- Execute `docker compose config` antes do deploy para validar as variáveis.
 
 ## Testes
 
@@ -140,12 +154,25 @@ cd frontend && npm test
 
 ## Segurança
 
-- Senhas são armazenadas com hash (bcrypt) e nunca retornadas pela API.
-- O token JWT fica em cookie `httpOnly`.
-- Rate limiting nas rotas de autenticação.
-- Validação de entrada no backend.
+- Senhas são armazenadas com hash bcrypt (custo 12), nunca retornadas pela API e
+  novas contas exigem pelo menos 12 caracteres.
+- O JWT é definido diretamente em cookie `httpOnly`, `SameSite=Lax`, com
+  `Secure` e prefixo `__Host-` em produção, e não é exposto ao JavaScript da
+  aplicação.
+- O backend valida algoritmo, emissor, audiência, expiração e tamanho mínimo do
+  segredo JWT. Cada token está associado a uma sessão revogável no banco e o
+  logout invalida o token no servidor.
+- Rate limiting por IP e conta nas rotas de autenticação, além de limites para
+  cupons, produtos e tráfego geral.
+- URLs de cupom passam por validação de IP público, DNS pinning, bloqueio de
+  redes privadas, redirects revalidados e limites de tamanho.
+- Headers de segurança e CSP são aplicados pelo Next.js e pelo backend.
+- Validação e limites de tamanho em todos os corpos e campos relevantes.
 - Controle de acesso por lista (própria ou compartilhada) em todas as operações.
-- CORS restrito às origens configuradas.
+- CORS restrito às origens exatas configuradas, sem suporte a `*`.
+- Containers executam como usuário sem privilégios, com filesystem somente
+  leitura e capacidades removidas.
+- O projeto usa Node.js 24 LTS e `npm audit` sem vulnerabilidades conhecidas.
 
 ## UI/Design
 

@@ -1,22 +1,50 @@
 import { Request, Response, NextFunction } from 'express';
-import jwt from 'jsonwebtoken';
+import { verifySessionToken } from '../lib/jwt';
+import { prisma } from '../lib/prisma';
 
 export interface AuthRequest extends Request {
   userId?: string;
+  sessionId?: string;
 }
 
-export const authMiddleware = (req: AuthRequest, res: Response, next: NextFunction) => {
-  const token = req.headers.authorization?.split(' ')[1];
+export const authMiddleware = async (
+  req: AuthRequest,
+  res: Response,
+  next: NextFunction
+) => {
+  const authorization = req.headers.authorization;
+  const match = authorization?.match(/^Bearer\s+(\S+)$/i);
 
-  if (!token) {
-    return res.status(401).json({ error: 'Authorization token not found' });
+  if (!match?.[1]) {
+    return res.status(401).json({ error: 'Autenticação necessária.' });
+  }
+
+  let tokenData: { userId: string; sessionId: string };
+  try {
+    tokenData = verifySessionToken(match[1]);
+  } catch {
+    return res.status(401).json({ error: 'Token inválido ou expirado.' });
   }
 
   try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET as string) as { userId: string };
-    req.userId = decoded.userId;
-    next();
+    const session = await prisma.session.findUnique({
+      where: { id: tokenData.sessionId },
+      select: { userId: true, expiresAt: true, revokedAt: true },
+    });
+
+    if (
+      !session ||
+      session.userId !== tokenData.userId ||
+      session.revokedAt ||
+      session.expiresAt.getTime() <= Date.now()
+    ) {
+      return res.status(401).json({ error: 'Sessão inválida ou expirada.' });
+    }
+
+    req.userId = session.userId;
+    req.sessionId = tokenData.sessionId;
+    return next();
   } catch (error) {
-    res.status(401).json({ error: 'Invalid token' });
+    return next(error);
   }
 };

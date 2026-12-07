@@ -4,16 +4,28 @@ services:
       context: .
       dockerfile: Dockerfile.backend
     environment:
+      # O banco deve estar acessível pela rede Docker/privada. O host-gateway
+      # foi removido para reduzir o alcance de SSRF a serviços do host.
       DATABASE_URL: ${DATABASE_URL}
       JWT_SECRET: ${JWT_SECRET}
+      JWT_ISSUER: ${JWT_ISSUER:-lista-compras-api}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-lista-compras-web}
       PORT: "3001"
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
-    # Permite alcançar o Postgres externo via porta publicada no host
-    # (o compose tem rede própria e não enxerga o hostname de outro projeto).
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
+      TRUST_PROXY: ${TRUST_PROXY:-loopback, linklocal, uniquelocal}
     expose:
       - "3001"
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    pids_limit: 256
+    mem_limit: 512m
+    cpus: 1.0
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://localhost:3001/health"]
@@ -30,12 +42,25 @@ services:
       BACKEND_URL: http://backend:3001
       NODE_ENV: production
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
     # No Easypanel o roteamento do domínio é feito pelo Traefik via `domains`
     # (service: frontend, port: 3000). Não publicamos porta no host para evitar
     # conflito. Para testar localmente: docker compose run --service-ports frontend
     expose:
       - "3000"
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /app/frontend/.next/cache
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    pids_limit: 256
+    mem_limit: 512m
+    cpus: 1.0
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://localhost:3000/api/health"]

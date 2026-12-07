@@ -1,49 +1,61 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { cookies } from 'next/headers';
-
-const COOKIE_MAX_AGE = 60 * 60; // 1 hora (mesmo tempo de expiração do JWT)
-
-export async function POST(req: NextRequest) {
-  const { token } = await req.json().catch(() => ({ token: undefined }));
-
-  if (!token || typeof token !== 'string') {
-    return NextResponse.json({ error: 'Token is required' }, { status: 400 });
-  }
-
-  const response = NextResponse.json({ success: true });
-
-  response.cookies.set('token', token, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
-    sameSite: 'lax',
-    maxAge: COOKIE_MAX_AGE,
-    path: '/',
-  });
-
-  return response;
-}
+import { BACKEND_URL } from '@/lib/backend';
+import { assertSameOrigin, HttpError } from '@/lib/http';
+import {
+  getAuthenticatedUser,
+  getSessionToken,
+  SESSION_COOKIE,
+  SESSION_COOKIE_OPTIONS,
+} from '@/lib/session';
 
 export async function GET() {
-  const cookieStore = await cookies();
-  const token = cookieStore.get('token');
+  const user = await getAuthenticatedUser();
 
-  if (!token) {
-    return NextResponse.json({ error: 'Not authenticated' }, { status: 401 });
+  if (!user) {
+    return NextResponse.json(
+      { error: 'Não autenticado.' },
+      { status: 401, headers: { 'Cache-Control': 'no-store' } }
+    );
   }
 
-  return NextResponse.json({ token: token.value });
+  return NextResponse.json(
+    { authenticated: true, user },
+    { headers: { 'Cache-Control': 'no-store' } }
+  );
 }
 
-export async function DELETE() {
+export async function DELETE(request: NextRequest) {
+  try {
+    assertSameOrigin(request);
+  } catch (error) {
+    const status = error instanceof HttpError ? error.status : 400;
+    return NextResponse.json(
+      { error: error instanceof Error ? error.message : 'Requisição inválida.' },
+      { status }
+    );
+  }
+
+  const token = await getSessionToken();
+
+  if (token) {
+    try {
+      await fetch(`${BACKEND_URL}/api/auth/logout`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+        cache: 'no-store',
+        signal: AbortSignal.timeout(3_000),
+      });
+    } catch {
+      // O cookie local ainda é removido mesmo se o backend estiver indisponível.
+    }
+  }
+
   const response = NextResponse.json({ success: true });
-
-  response.cookies.set('token', '', {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
-    sameSite: 'lax',
+  response.cookies.set(SESSION_COOKIE, '', {
+    ...SESSION_COOKIE_OPTIONS,
     maxAge: 0,
-    path: '/',
+    expires: new Date(0),
   });
-
+  response.headers.set('Cache-Control', 'no-store');
   return response;
 }

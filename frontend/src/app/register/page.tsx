@@ -19,7 +19,14 @@ import { useToast } from '@/hooks/use-toast';
 
 const formSchema = z.object({
   email: z.string().email('Informe um e-mail válido'),
-  password: z.string().min(6, 'A senha deve ter no mínimo 6 caracteres'),
+  password: z
+    .string()
+    .min(12, 'A senha deve ter no mínimo 12 caracteres')
+    .max(128, 'A senha deve ter no máximo 128 caracteres')
+    .refine(
+      value => new TextEncoder().encode(value).length <= 72,
+      'A senha deve ter no máximo 72 bytes'
+    ),
 });
 
 export default function RegisterPage() {

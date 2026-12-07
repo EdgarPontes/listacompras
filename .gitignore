@@ -12,10 +12,8 @@ node_modules
 .next/
 out/
 
-# Prisma
-prisma/migrations
-
-# TypeScript
+# TypeScript / builds
+backend/dist/
 *.tsbuildinfo
 
 # IDEs

@@ -14,6 +14,7 @@ model User {
   created_at    DateTime        @default(now())
   shoppingLists ShoppingList[]
   sharedLists   SharedList[]
+  sessions      Session[]
 }
 
 model ShoppingList {
@@ -41,6 +42,19 @@ model ListItem {
 
   @@index([listId])
   @@map("list_items")
+}
+
+model Session {
+  id        String    @id @default(cuid())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId    String
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("sessions")
 }
 
 model SharedList {

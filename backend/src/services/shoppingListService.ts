@@ -137,7 +137,8 @@ export class ShoppingListService {
     }
 
     if (list.userId !== userId) {
-      throw new ForbiddenError('Apenas o proprietário pode excluir esta lista.');
+      // Não revela a existência da lista para quem não é proprietário.
+      throw new NotFoundError('Lista não encontrada.');
     }
 
     // Remove dependências explicitamente para funcionar mesmo em bancos

@@ -9,8 +9,10 @@ const shareService = new ShareService();
 router.use(authMiddleware);
 
 router.post('/', async (req: AuthRequest, res) => {
-  const listId = requireString(req.body?.listId, 'listId');
-  const sharedWithUserId = requireString(req.body?.sharedWithUserId, 'sharedWithUserId');
+  const listId = requireString(req.body?.listId, 'listId', { max: 64 });
+  const sharedWithUserId = requireString(req.body?.sharedWithUserId, 'sharedWithUserId', {
+    max: 64,
+  });
   const permissions = requireEnum<SharePermission>(
     req.body?.permissions,
     'permissions',

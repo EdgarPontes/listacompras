@@ -19,8 +19,23 @@ import { useToast } from '@/hooks/use-toast';
 
 const formSchema = z.object({
   email: z.string().email('Informe um e-mail válido'),
-  password: z.string().min(6, 'A senha deve ter no mínimo 6 caracteres'),
+  password: z.string().min(1, 'Informe sua senha'),
 });
+
+function getSafeNextPath(raw: string | null): string {
+  if (!raw) return '/dashboard';
+
+  try {
+    const target = new URL(raw, window.location.origin);
+    if (target.origin !== window.location.origin) return '/dashboard';
+    if (!target.pathname.startsWith('/') || target.pathname.startsWith('//')) {
+      return '/dashboard';
+    }
+    return `${target.pathname}${target.search}${target.hash}`;
+  } catch {
+    return '/dashboard';
+  }
+}
 
 export default function LoginPage() {
   const router = useRouter();
@@ -53,35 +68,8 @@ export default function LoginPage() {
         throw new Error(data.error || 'Não foi possível entrar.');
       }
 
-      const { token } = data;
-
-      if (!token) {
-        throw new Error('Resposta de login inválida.');
-      }
-
-      const sessionResponse = await fetch('/api/auth/session', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ token }),
-      });
-
-      if (!sessionResponse.ok) {
-        throw new Error('Não foi possível iniciar a sessão.');
-      }
-
-      const nextParam =
-        typeof window !== 'undefined'
-          ? new URLSearchParams(window.location.search).get('next')
-          : null;
-
-      const safeNext =
-        nextParam && nextParam.startsWith('/') && !nextParam.startsWith('//')
-          ? nextParam
-          : '/dashboard';
-
-      router.push(safeNext);
+      const nextParam = new URLSearchParams(window.location.search).get('next');
+      router.push(getSafeNextPath(nextParam));
       router.refresh();
     } catch (error) {
       toast({

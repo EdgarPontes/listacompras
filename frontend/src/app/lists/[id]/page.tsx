@@ -163,7 +163,10 @@ export default function ListPage() {
     form.setValue('barcode', result);
 
     try {
-      const response = await fetch(`/api/eanpictures?barcode=${encodeURIComponent(result)}`);
+      const productPath = `/api/products/barcode/${encodeURIComponent(result)}`;
+      const response = await fetch(
+        `/api/forward?url=${encodeURIComponent(productPath)}`
+      );
       const data = await response.json();
 
       if (response.ok && data.Status === '200' && data.Nome) {

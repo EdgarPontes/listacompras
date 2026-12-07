@@ -1,5 +1,5 @@
 import { prisma } from '../lib/prisma';
-import { BadRequestError, ForbiddenError, NotFoundError } from '../errors';
+import { BadRequestError, NotFoundError } from '../errors';
 
 export type SharePermission = 'view' | 'edit';
 
@@ -20,7 +20,7 @@ export class ShareService {
     }
 
     if (list.userId !== requesterId) {
-      throw new ForbiddenError('Apenas o proprietário pode compartilhar esta lista.');
+      throw new NotFoundError('Lista não encontrada.');
     }
 
     if (sharedWithUserId === requesterId) {
@@ -70,7 +70,7 @@ export class ShareService {
     }
 
     if (list.userId !== requesterId) {
-      throw new ForbiddenError('Apenas o proprietário pode remover o compartilhamento.');
+      throw new NotFoundError('Lista não encontrada.');
     }
 
     return prisma.sharedList.deleteMany({ where: { listId, sharedWithUserId } });

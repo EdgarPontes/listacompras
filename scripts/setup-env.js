@@ -56,6 +56,10 @@ async function setupBackendEnv() {
       `PORT=${port || 3001}`
     );
 
+    if (jwtSecret && Buffer.byteLength(jwtSecret, 'utf8') < 32) {
+      throw new Error('JWT_SECRET deve ter pelo menos 32 bytes.');
+    }
+
     const finalJwtSecret = jwtSecret || generateJwtSecret();
     envContent = envContent.replace(
       /JWT_SECRET=".*"/,
@@ -70,7 +74,7 @@ async function setupBackendEnv() {
     try {
       fs.chmodSync(backendEnvPath, '0600');
       console.log('🔒 Permissões do arquivo .env configuradas para 0600 (apenas owner pode ler)');
-    } catch (error) {
+    } catch {
       console.log('⚠️  Não foi possível configurar permissões do arquivo .env');
     }
 
@@ -85,15 +89,16 @@ async function setupFrontendEnv() {
   console.log('\n🌐 Configurando variáveis de ambiente do Frontend...\n');
 
   try {
-    const backendUrl = await askQuestion('NEXT_PUBLIC_BACKEND_URL (http://localhost:3001): ');
+    const backendUrl = await askQuestion('BACKEND_URL (http://localhost:3001): ');
 
-    const envContent = `NEXT_PUBLIC_BACKEND_URL=${backendUrl || 'http://localhost:3001'}
+    const envContent = `BACKEND_URL=${backendUrl || 'http://localhost:3001'}
 
 # Frontend Environment Variables
-# NEXT_PUBLIC_BACKEND_URL: URL base da API do backend
+# BACKEND_URL: URL base da API do backend (usada apenas no servidor)
 `;
 
-    fs.writeFileSync(frontendEnvPath, envContent);
+    fs.writeFileSync(frontendEnvPath, envContent, { mode: 0o600 });
+    fs.chmodSync(frontendEnvPath, '0600');
     console.log('✅ Arquivo frontend/.env.local criado com sucesso!');
 
   } catch (error) {

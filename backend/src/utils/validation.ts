@@ -3,6 +3,7 @@ import { UnprocessableEntityError } from '../errors';
 export interface StringOptions {
   min?: number;
   max?: number;
+  maxBytes?: number;
   email?: boolean;
 }
 
@@ -31,6 +32,12 @@ export function requireString(value: unknown, field: string, options: StringOpti
     );
   }
 
+  if (options.maxBytes !== undefined && Buffer.byteLength(trimmed, 'utf8') > options.maxBytes) {
+    throw new UnprocessableEntityError(
+      `O campo "${field}" deve ter no máximo ${options.maxBytes} bytes.`
+    );
+  }
+
   if (options.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
     throw new UnprocessableEntityError(`O campo "${field}" deve ser um e-mail válido.`);
   }
@@ -38,13 +45,38 @@ export function requireString(value: unknown, field: string, options: StringOpti
   return trimmed;
 }
 
-export function optionalString(value: unknown, field: string): string | undefined {
+export function optionalString(
+  value: unknown,
+  field: string,
+  options: StringOptions = {}
+): string | undefined {
   if (value === undefined || value === null) return undefined;
   if (typeof value !== 'string') {
     throw new UnprocessableEntityError(`O campo "${field}" deve ser um texto.`);
   }
+
   const trimmed = value.trim();
-  return trimmed.length > 0 ? trimmed : undefined;
+  if (trimmed.length === 0) return undefined;
+
+  if (options.min !== undefined && trimmed.length < options.min) {
+    throw new UnprocessableEntityError(
+      `O campo "${field}" deve ter no mínimo ${options.min} caracteres.`
+    );
+  }
+
+  if (options.max !== undefined && trimmed.length > options.max) {
+    throw new UnprocessableEntityError(
+      `O campo "${field}" deve ter no máximo ${options.max} caracteres.`
+    );
+  }
+
+  if (options.maxBytes !== undefined && Buffer.byteLength(trimmed, 'utf8') > options.maxBytes) {
+    throw new UnprocessableEntityError(
+      `O campo "${field}" deve ter no máximo ${options.maxBytes} bytes.`
+    );
+  }
+
+  return trimmed;
 }
 
 export function requireNumber(value: unknown, field: string, options: NumberOptions = {}): number {
@@ -108,9 +140,20 @@ export function requireEnum<T extends string>(
   return value as T;
 }
 
-export function requireArray<T = unknown>(value: unknown, field: string): T[] {
+export function requireArray<T = unknown>(
+  value: unknown,
+  field: string,
+  maxItems = 500
+): T[] {
   if (!Array.isArray(value)) {
     throw new UnprocessableEntityError(`O campo "${field}" deve ser uma lista.`);
   }
+
+  if (value.length > maxItems) {
+    throw new UnprocessableEntityError(
+      `O campo "${field}" deve ter no máximo ${maxItems} itens.`
+    );
+  }
+
   return value as T[];
 }

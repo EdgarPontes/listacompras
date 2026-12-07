@@ -19,8 +19,8 @@ function mapPrismaError(code: string): { status: number; message: string } | nul
   }
 }
 
-export function notFoundHandler(req: Request, res: Response) {
-  res.status(404).json({ error: `Rota não encontrada: ${req.method} ${req.originalUrl}` });
+export function notFoundHandler(_req: Request, res: Response) {
+  res.status(404).json({ error: 'Rota não encontrada.' });
 }
 
 export function errorHandler(

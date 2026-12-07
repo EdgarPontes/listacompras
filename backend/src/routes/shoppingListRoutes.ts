@@ -21,12 +21,17 @@ function parseItems(raw: unknown): CreateListItemInput[] {
 
     return {
       productName: requireString(item.productName, `items[${index}].productName`, { max: 200 }),
-      barcode: optionalString(item.barcode, `items[${index}].barcode`) ?? null,
+      barcode:
+        optionalString(item.barcode, `items[${index}].barcode`, { max: 64 }) ?? null,
       quantity: requireNumber(item.quantity ?? 1, `items[${index}].quantity`, {
         min: 1,
+        max: 1_000_000,
         integer: true,
       }),
-      unitPrice: requireNumber(item.unitPrice ?? 0, `items[${index}].unitPrice`, { min: 0 }),
+      unitPrice: requireNumber(item.unitPrice ?? 0, `items[${index}].unitPrice`, {
+        min: 0,
+        max: 1_000_000_000,
+      }),
     };
   });
 }

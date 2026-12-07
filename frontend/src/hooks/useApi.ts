@@ -8,8 +8,11 @@ export function useApi<T>(url: string, options: RequestInit = {}) {
 
   // Mantém as options atuais sem recriar o efeito a cada render.
   const optionsRef = useRef(options);
-  optionsRef.current = options;
   const lastUrlRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    optionsRef.current = options;
+  }, [options]);
 
   const refetch = useCallback(() => {
     setReloadKey(key => key + 1);

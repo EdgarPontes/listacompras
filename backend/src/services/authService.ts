@@ -1,7 +1,7 @@
 import bcrypt from 'bcrypt';
-import jwt from 'jsonwebtoken';
 import { prisma } from '../lib/prisma';
-import { AppError, ConflictError, UnauthorizedError } from '../errors';
+import { ConflictError, UnauthorizedError } from '../errors';
+import { signSessionToken } from '../lib/jwt';
 
 // Nunca expor password_hash nas respostas.
 const SAFE_USER_SELECT = {
@@ -9,6 +9,11 @@ const SAFE_USER_SELECT = {
   email: true,
   created_at: true,
 } as const;
+
+// Hash válido usado para manter o custo do bcrypt mesmo quando o e-mail não existe.
+const DUMMY_PASSWORD_HASH = '$2b$12$9MpiUXrSKC3gNgopQ6D1k.A9iUUbQL4.Lf0xV3S.XOkidAYrfg/v.';
+const BCRYPT_COST = 12;
+const SESSION_TTL_MS = 60 * 60 * 1000;
 
 export class AuthService {
   async register(email: string, password: string) {
@@ -21,7 +26,7 @@ export class AuthService {
       throw new ConflictError('Já existe uma conta com este e-mail.');
     }
 
-    const password_hash = await bcrypt.hash(password, 10);
+    const password_hash = await bcrypt.hash(password, BCRYPT_COST);
 
     return prisma.user.create({
       data: { email, password_hash },
@@ -32,34 +37,52 @@ export class AuthService {
   async login(email: string, password: string) {
     const user = await prisma.user.findUnique({ where: { email } });
 
-    // Mensagem genérica para não revelar se o e-mail existe.
-    if (!user) {
+    const passwordMatch = await bcrypt.compare(
+      password,
+      user?.password_hash ?? DUMMY_PASSWORD_HASH
+    );
+
+    // Mensagem e fluxo genéricos para não revelar se o e-mail existe.
+    if (!user || !passwordMatch) {
       throw new UnauthorizedError('E-mail ou senha inválidos.');
     }
 
-    const passwordMatch = await bcrypt.compare(password, user.password_hash);
+    await prisma.session.deleteMany({
+      where: {
+        userId: user.id,
+        OR: [{ expiresAt: { lt: new Date() } }, { revokedAt: { not: null } }],
+      },
+    });
 
-    if (!passwordMatch) {
-      throw new UnauthorizedError('E-mail ou senha inválidos.');
-    }
-
-    const secret = process.env.JWT_SECRET;
-    if (!secret) {
-      throw new AppError('Configuração de autenticação ausente.', 500);
-    }
-
-    const token = jwt.sign({ userId: user.id }, secret, { expiresIn: '1h' });
+    const session = await prisma.session.create({
+      data: {
+        userId: user.id,
+        expiresAt: new Date(Date.now() + SESSION_TTL_MS),
+      },
+      select: { id: true },
+    });
 
     return {
       user: { id: user.id, email: user.email, created_at: user.created_at },
-      token,
+      token: signSessionToken(user.id, session.id),
     };
+  }
+
+  async logout(userId: string, sessionId: string) {
+    await prisma.session.deleteMany({ where: { id: sessionId, userId } });
   }
 
   async getUserByEmail(email: string) {
     return prisma.user.findUnique({
       where: { email },
       select: { id: true, email: true },
+    });
+  }
+
+  async getUserById(id: string) {
+    return prisma.user.findUnique({
+      where: { id },
+      select: SAFE_USER_SELECT,
     });
   }
 }

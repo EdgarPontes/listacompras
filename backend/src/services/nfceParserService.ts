@@ -1,5 +1,5 @@
-import axios from 'axios';
 import * as cheerio from 'cheerio';
+import { fetchPublicText } from '../utils/safeUrl';
 
 export interface ProdutoItem {
   descricao: string;
@@ -66,20 +66,12 @@ function approxEqual(a: number | null, b: number | null, eps = 0.02): boolean | 
   return Math.abs(a - b) <= eps;
 }
 
+const MAX_PARSED_PRODUCTS = 1_000;
+
 export class NfceParserService {
   async parseFromUrl(url: string): Promise<ParseResult> {
-    const resp = await axios.get(url, {
-      responseType: 'text',
-      timeout: 15_000,
-      maxContentLength: 5_000_000,
-      maxBodyLength: 5_000_000,
-      headers: {
-        'User-Agent':
-          'Mozilla/5.0 (compatible; ListaComprasBot/1.0; +https://localhost)',
-        Accept: 'text/html,application/xhtml+xml',
-      },
-    });
-    return this.parseFromHtml(resp.data);
+    const html = await fetchPublicText(url);
+    return this.parseFromHtml(html);
   }
 
   async parseFromHtml(html: string): Promise<ParseResult> {
@@ -87,7 +79,8 @@ export class NfceParserService {
 
     // Produtos
     const produtos: ProdutoItem[] = [];
-    $('#tabResult tr[id^="Item"]').each((_: number, tr: any) => {
+    $('#tabResult tr[id^="Item"]').each((_index, tr) => {
+      if (produtos.length >= MAX_PARSED_PRODUCTS) return false;
       const row = $(tr);
       const descricao = row.find('span.txtTit2').first().text().trim();
       const codigoText = row.find('span.RCod').first().text().trim();
