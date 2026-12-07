@@ -4,8 +4,6 @@ services:
       context: .
       dockerfile: Dockerfile.backend
     environment:
-      # O banco deve estar acessível pela rede Docker/privada. O host-gateway
-      # foi removido para reduzir o alcance de SSRF a serviços do host.
       DATABASE_URL: ${DATABASE_URL}
       JWT_SECRET: ${JWT_SECRET}
       JWT_ISSUER: ${JWT_ISSUER:-lista-compras-api}
@@ -13,6 +11,12 @@ services:
       PORT: "3001"
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
       TRUST_PROXY: ${TRUST_PROXY:-loopback, linklocal, uniquelocal}
+    # O Postgres roda em outro projeto do Easypanel e é acessado pela porta
+    # publicada no host, por isso o host-gateway é necessário. O risco de SSRF
+    # continua contido pelo safeUrl do backend, que bloqueia IPs privados,
+    # portas diferentes de 80/443 e DNS rebinding.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     expose:
       - "3001"
     init: true
